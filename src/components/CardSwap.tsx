@@ -119,7 +119,7 @@ const CardSwap: React.FC<CardSwapProps> = ({
         };
 
   const childArr = useMemo(() => Children.toArray(children) as ReactElement<CardProps>[], [children]);
-  const refs = useMemo<CardRef[]>(() => childArr.map(() => React.createRef<HTMLDivElement>()), [childArr.length]);
+  const nodeRefs = useRef<(HTMLDivElement | null)[]>([]);
 
   const order = useRef<number[]>(Array.from({ length: childArr.length }, (_, i) => i));
 
@@ -129,14 +129,17 @@ const CardSwap: React.FC<CardSwapProps> = ({
   
 
   useEffect(() => {
-    const total = refs.length;
-    refs.forEach((r, i) => placeNow(r.current!, makeSlot(i, distX, distY, total), skewAmount));
+    const total = childArr.length;
+    for (let i = 0; i < total; i++) {
+      const node = nodeRefs.current[i];
+      if (node) placeNow(node, makeSlot(i, distX, distY, total), skewAmount);
+    }
 
     const swap = () => {
       if (order.current.length < 2) return;
 
       const [front, ...rest] = order.current;
-      const elFront = refs[front].current!;
+      const elFront = nodeRefs.current[front]!;
       const tl = gsap.timeline();
       tlRef.current = tl;
 
@@ -148,8 +151,8 @@ const CardSwap: React.FC<CardSwapProps> = ({
 
       tl.addLabel('promote', `-=${config.durDrop * config.promoteOverlap}`);
       rest.forEach((idx, i) => {
-        const el = refs[idx].current!;
-        const slot = makeSlot(i, distX, distY, refs.length);
+        const el = nodeRefs.current[idx]!;
+        const slot = makeSlot(i, distX, distY, childArr.length);
         tl.set(el, { zIndex: slot.zIndex }, 'promote');
         tl.to(
           el,
@@ -164,7 +167,7 @@ const CardSwap: React.FC<CardSwapProps> = ({
         );
       });
 
-      const backSlot = makeSlot(refs.length - 1, distX, distY, refs.length);
+      const backSlot = makeSlot(childArr.length - 1, distX, distY, childArr.length);
       tl.addLabel('return', `promote+=${config.durMove * config.returnDelay}`);
       tl.call(
         () => {
@@ -226,7 +229,9 @@ const CardSwap: React.FC<CardSwapProps> = ({
     return isValidElement<CardProps>(child)
       ? cloneElement(child, {
           key: i,
-          ref: refs[i],
+          ref: (el: HTMLDivElement | null) => {
+            nodeRefs.current[i] = el;
+          },
           style: { width: '100%', height: '100%', ...initialStyle, ...(child.props.style ?? {}) },
           onClick: e => {
             child.props.onClick?.(e as React.MouseEvent<HTMLDivElement>);
